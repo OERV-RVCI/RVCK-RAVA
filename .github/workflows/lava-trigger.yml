@@ -108,7 +108,6 @@ jobs:
           event_name: ${{ github.event_name }}
           issue_id: ${{ github.event.pull_request.number || github.event.issue.number }}
           comment_id: ${{ github.event.comment.id }}
-          rootfs_download_url: ${{ inputs.rootfs_download_url }}
           input_kernel_md5sum: ${{ inputs.kernel_md5sum }}
           max_wait_attempts: ${{ inputs.max_wait_attempts }}
         shell: bash
@@ -128,13 +127,11 @@ jobs:
           echo "testitem_name=${job_name}_$(echo "${testcase_path}" | awk -F'/' '{print $2}')_${device_type}" >> $GITHUB_OUTPUT
           
           if [ "$device_type" = qemu ]; then
-            rootfs_download_url+=".img.zst"
+            echo "rootfs_download_url=${{ inputs.rootfs_download_url }}.img.zst" >> $GITHUB_OUTPUT
           else
-            rootfs_download_url=".tar.gz"
+            echo "rootfs_download_url=${{ inputs.rootfs_download_url }}.tar.gz" >> $GITHUB_OUTPUT
           fi
           
-          echo "rootfs_download_url=$rootfs_download_url" >> $GITHUB_OUTPUT
-
           kernel_md5sum="$input_kernel_md5sum"
           if [ -z "$kernel_md5sum" ]; then
               kernel_md5sum=$(curl "${kernel_download_url}.md5sum" 2>/dev/null | awk '{print $1}' || echo "")
