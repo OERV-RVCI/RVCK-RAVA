@@ -19,7 +19,15 @@ on:
         type: string
         description: 'guix docker镜像'
         default: 'hub.oepkgs.net/oerv-ci/guix-kernel-cross-build:openeuler-release'
-
+      initramfs_rootfs_build_image:
+        type: string
+        description: 'initramfs-rootfs-build docker镜像'
+        default: 'hub.oepkgs.net/rvci/rava-initramfs-rootfs-build:openeuler-release'
+      initramfs_rootfs_build_profile:
+        type: string
+        description: 'initramfs-rootfs-build profile'
+        default: 'openeuler-rva20'
+  
     outputs:
       kernel_files_url:
         value: ${{ jobs.kernel-build.outputs.kernel_files_url }}
@@ -29,6 +37,10 @@ on:
         value: ${{ jobs.kernel-build.outputs.initramfs_md5sum }}
       summary_content:
         value: ${{ jobs.kernel-build.outputs.summary_content }}
+      rootfs_download_url:
+        value: ${{ jobs.kernel-build.outputs.rootfs_download_url }}
+      initramfs_download_url:
+        value: ${{ jobs.kernel-build.outputs.initramfs_download_url }}
     
     secrets:
       rync_passphrase: 
@@ -44,11 +56,14 @@ jobs:
       kernel_files_url: ${{ steps.publish-kernel.outputs.kernel_files_url }}
       kernel_md5sum: ${{ steps.publish-kernel.outputs.kernel_md5sum }}
       initramfs_md5sum: ${{ steps.publish-kernel.outputs.initramfs_md5sum }}
+      initramfs_download_url: ${{ steps.publish-kernel.outputs.initramfs_download_url }}
+      rootfs_download_url: ${{ steps.publish-kernel.outputs.rootfs_download_url }}
       summary_content: ${{ steps.summary.outputs.summary_content }}
 
     env:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-      kernel_result_dir: guix_result
+      kernel_result_dir: kernel_build_result
+      initramfs_rootfs_result_dir: initramfs_rootfs_build_result
 
     steps:
       - name: clean ws
@@ -66,15 +81,17 @@ jobs:
 
       - name: kernel-build
         id: kernel-build
+        shell: bash
         run: |
           set -eo pipefail
+
           mkdir -p "${kernel_result_dir}"
           if (
           docker run --pull=always --privileged --rm \
             -v "$(pwd)/${kernel_result_dir}:/srv/guix_result" \
             -e GH_TOKEN="${GH_TOKEN}" \
             "${{ inputs.guix_image }}" \
-            guix-cross-build ${{ inputs.commit_url }} | tee "${kernel_result_dir}/build.log"
+            guix-cross-build "${{ inputs.commit_url }}"
           ); then
             echo "kernel_build_result=true" >> $GITHUB_OUTPUT
           else
@@ -94,6 +111,25 @@ jobs:
             echo "===================="
             echo ""
           done
+  
+      - name: initramfs-rootfs-build
+        id: initramfs-rootfs-build
+        shell: bash
+        run: |
+          # 运行构建
+          set -eo pipefail
+
+          _commit="$(ls ${kernel_result_dir})"
+          echo "commit_sha: $_commit"
+
+          mkdir -p "${initramfs_rootfs_result_dir}"
+          docker run --pull=always --privileged --rm \
+          -v "$(pwd)/${kernel_result_dir}:/srv/guix_result" \
+          -v "$(pwd)/${initramfs_rootfs_result_dir}:/srv/initramfs_rootfs_result" \
+          -v /dev:/dev \
+          -e GH_TOKEN="${GH_TOKEN}" \
+          "${{ inputs.initramfs_rootfs_build_image }}" \
+          initramfs-rootfs-build "/srv/guix_result/$_commit" "${{ inputs.initramfs_rootfs_build_profile }}"
 
       - name: publish kernel
         id: publish-kernel
@@ -102,10 +138,15 @@ jobs:
           RSYNC_PASSWORD: ${{ secrets.rync_passphrase }}
         run: |
           rsync -av --progress --mkpath "${kernel_result_dir}"/*/* rvck@10.30.190.110::RVCK/${{ inputs.upload_dir }}/
+          rsync -av --progress --mkpath "${initramfs_rootfs_result_dir}"/*/* rvck@10.30.190.110::RVCK/${{ inputs.upload_dir }}/
           echo "kernel_files_domain_url=https://repo.tarsier-infra.isrc.ac.cn/openEuler-RISC-V/RVCK/OERV-RVCI/${{ inputs.upload_dir }}" >> $GITHUB_OUTPUT
-          echo "kernel_files_url=http://10.30.190.110/openEuler-RISC-V/RVCK/OERV-RVCI/${{ inputs.upload_dir }}" >> $GITHUB_OUTPUT
+          kernel_files_url="http://10.30.190.110/openEuler-RISC-V/RVCK/OERV-RVCI/${{ inputs.upload_dir }}"
+          echo "kernel_files_url=${kernel_files_url}" >> $GITHUB_OUTPUT
           echo "kernel_md5sum=$(awk '{print $1}' "${kernel_result_dir}"/*/Image.md5sum)" >> $GITHUB_OUTPUT
-          echo "initramfs_md5sum=$(awk '{print $1}' "${kernel_result_dir}"/*/initramfs.img.md5sum)" >> $GITHUB_OUTPUT
+          profile_dir="$(cd "${initramfs_rootfs_result_dir}"/* && ls)"
+          echo "rootfs_download_url=${kernel_files_url}/${profile_dir}/rootfs/${profile_dir}-rootfs" >> $GITHUB_OUTPUT
+          echo "initramfs_download_url=${kernel_files_url}/${profile_dir}/initramfs/initramfs.img" >> $GITHUB_OUTPUT
+          echo "initramfs_md5sum=$(awk '{print $1}' "${initramfs_rootfs_result_dir}"/*/${profile_dir}/initramfs/initramfs.img.md5sum)" >> $GITHUB_OUTPUT
       
       - name: summary
         if: ${{ !cancelled() }}
@@ -113,11 +154,11 @@ jobs:
         env:
           kernel_build_result: ${{ steps.kernel-build.outputs.kernel_build_result }}
           kernel_files_domain_url: ${{ steps.publish-kernel.outputs.kernel_files_domain_url }}
-          kernel_files_url: ${{ steps.publish-kernel.outputs.kernel_files_url }}
+          rootfs_download_url: ${{ steps.publish-kernel.outputs.rootfs_download_url }}
           upload_dir: ${{ inputs.upload_dir }}
         run: |
           if [ "$kernel_build_result" = true ]; then
-            result="Kernel build succeeded: [${upload_dir}]($kernel_files_domain_url)/"
+            result="Kernel build succeeded: [${upload_dir}]($kernel_files_domain_url)"
           else
             result="Kernel build failed."
           fi
@@ -127,11 +168,13 @@ jobs:
             echo "## Kernel Build Result"
             echo ""
             echo "- $result"
-            cat "${kernel_result_dir}"/*/*.md5sum 2>/dev/null | while read -r l; do
-                echo "- $l"
-            done
             echo ""
             echo "- detail log: ${summary_url}"
+            echo '```bash'
+            (cd "${kernel_result_dir}"/*/ && ls -ap)
+            (cd "${initramfs_rootfs_result_dir}"/*/* && find . -type f)
+            echo '```'
+            echo ''
           } | tee summary
           
           echo "summary_content<<EOF" >> $GITHUB_OUTPUT
@@ -139,14 +182,6 @@ jobs:
           echo "EOF" >> $GITHUB_OUTPUT
           
           cat summary > $GITHUB_STEP_SUMMARY
-
-          cat > $GITHUB_STEP_SUMMARY << EEE
-          $(cat summary)
-          
-          \`\`\`log
-          $(cat "${kernel_result_dir}"/build.log)
-          \`\`\`
-          EEE
           
           [ "$kernel_build_result" = true ] # 设置步骤状态
 

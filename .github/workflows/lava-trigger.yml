@@ -11,21 +11,17 @@ on:
         description: '内核文件夹链接'
         type: string
         required: true
-
+      
       kernel_md5sum:
         description: '内核md5sum'
         type: string
         required: false
-      
-      initramfs_md5sum:
-        description: 'initramfs md5sum'
-        required: false
-        type: string
 
       rootfs_download_url:
         description: 'rootfs下载链接'
         required: false
         type: string
+        default: 'https://fast-mirror.isrc.ac.cn/openeuler-sig-riscv/openEuler-RISC-V/RVCK/openEuler24.03-LTS-SP3/openEuler-24.03-LTS-SP3-RVA20-rootfs'
 
       testcase_repo:
         description: 'lava 仓库地址, {owner}/{repo}'
@@ -72,7 +68,6 @@ on:
 env:
   kernel_files_url: ${{ inputs.kernel_files_url }}
   kernel_download_url: ${{ inputs.kernel_files_url }}/Image
-  initramfs_download_url: ${{ inputs.kernel_files_url }}/initramfs.img
   testcase_repo: ${{ inputs.testcase_repo }}
   testcase_repo_url: ${{ inputs.testcase_repo_url }}
   testcase_ref: ${{ inputs.testcase_ref }}
@@ -113,9 +108,7 @@ jobs:
           event_name: ${{ github.event_name }}
           issue_id: ${{ github.event.pull_request.number || github.event.issue.number }}
           comment_id: ${{ github.event.comment.id }}
-          input_rootfs_download_url: ${{ inputs.rootfs_download_url }}
           input_kernel_md5sum: ${{ inputs.kernel_md5sum }}
-          input_initramfs_md5sum: ${{ inputs.initramfs_md5sum }}
           max_wait_attempts: ${{ inputs.max_wait_attempts }}
         shell: bash
         run: |
@@ -133,28 +126,18 @@ jobs:
 
           echo "testitem_name=${job_name}_$(echo "${testcase_path}" | awk -F'/' '{print $2}')_${device_type}" >> $GITHUB_OUTPUT
           
-          rootfs_download_url="${input_rootfs_download_url}"
-          if [ -z "$rootfs_download_url" ]; then
-            if [ "$device_type" = qemu ]; then
-              rootfs_download_url="https://fast-mirror.isrc.ac.cn/openeuler-sig-riscv/openEuler-RISC-V/RVCK/openEuler24.03-LTS-SP3/openEuler-24.03-LTS-SP3-RVA20-rootfs.img.zst"
-            else
-              rootfs_download_url="https://fast-mirror.isrc.ac.cn/openeuler-sig-riscv/openEuler-RISC-V/RVCK/openEuler24.03-LTS-SP3/openEuler-24.03-LTS-SP3-RVA20-rootfs.tar.gz"
-            fi
+          if [ "$device_type" = qemu ]; then
+            echo "rootfs_download_url=${{ inputs.rootfs_download_url }}.img.zst" >> $GITHUB_OUTPUT
+          else
+            echo "rootfs_download_url=${{ inputs.rootfs_download_url }}.tar.gz" >> $GITHUB_OUTPUT
           fi
-          echo "rootfs_download_url=$rootfs_download_url" >> $GITHUB_OUTPUT
-
+          
           kernel_md5sum="$input_kernel_md5sum"
           if [ -z "$kernel_md5sum" ]; then
               kernel_md5sum=$(curl "${kernel_download_url}.md5sum" 2>/dev/null | awk '{print $1}' || echo "")
           fi
           echo "kernel_md5sum=$kernel_md5sum" >> $GITHUB_OUTPUT
 
-          initramfs_md5sum="$input_initramfs_md5sum"
-          if [ -z "$initramfs_md5sum" ]; then
-              initramfs_md5sum=$(curl "${initramfs_download_url}.md5sum" 2>/dev/null | awk '{print $1}' || echo "")
-          fi
-          echo "initramfs_md5sum=$initramfs_md5sum" >> $GITHUB_OUTPUT
-          
           declare -A dtb_map=(
             ["sg2042"]="${kernel_files_url}/lib/dtbs/sophgo/mango-milkv-pioneer.dtb"
             ["spacemit-k1-bananapi-f3"]="${kernel_files_url}/lib/dtbs/spacemit/k1-bananapi-f3.dtb"
@@ -181,7 +164,6 @@ jobs:
           testitem_name: ${{ steps.gen_var.outputs.testitem_name }}
           rootfs_download_url: ${{ steps.gen_var.outputs.rootfs_download_url }}
           kernel_md5sum: ${{ steps.gen_var.outputs.kernel_md5sum }}
-          initramfs_md5sum: ${{ steps.gen_var.outputs.initramfs_md5sum }}
           dtb_url: ${{ steps.gen_var.outputs.dtb_url }}
           repo_name: ${{ steps.gen_var.outputs.repo_name }}
         run: |
@@ -221,11 +203,6 @@ jobs:
           repo_name = os.getenv("repo_name")
           assert repo_name, "repo name is not set"
 
-          initramfs_download_url = os.getenv("initramfs_download_url")
-          assert initramfs_download_url, "initramfs download URL is not set"
-
-          initramfs_md5sum = os.getenv("initramfs_md5sum", "")
-          
           # 硬件设备需要dtb
           dtb_url = os.getenv("dtb_url", "")
 
@@ -242,8 +219,7 @@ jobs:
                     .replace("${testitem_name}", testitem_name)\
                     .replace("${testcase_path}", testcase_path)\
                     .replace("${ltp_testsuite}", ltp_testsuite)\
-                    .replace("${dtb_url}", dtb_url)\
-                    .replace("${ramdisk_url}", initramfs_download_url)
+                    .replace("${dtb_url}", dtb_url)
 
           data = yaml.safe_load(content)
 
@@ -266,20 +242,10 @@ jobs:
               else:
                   deploy_action['kernel']['md5sum'] = kernel_md5sum
 
-          # rvck 需要initramfs
           if repo_name == "rvck":
               if data['device_type'] == 'qemu':
                   if 'context' in data and 'extra_options' in data['context']:
                       data['context']['extra_options'] = [i.replace('root=/dev/vda', 'root=/dev/vdb') for i in list(data['context']['extra_options'])]
-                  deploy_action['images']['initrd'] = {'image_arg': '-initrd {initrd}', 'url': initramfs_download_url}
-              else:
-                  deploy_action['initrd'] = {'image_arg': '-initrd {initrd}', 'url': initramfs_download_url}
-
-              if initramfs_md5sum:
-                  if data['device_type'] == 'qemu':
-                      deploy_action['images']['initrd']['md5sum'] = initramfs_md5sum
-                  else:
-                      deploy_action['initrd']['md5sum'] = initramfs_md5sum
 
           test_action = get_action_by_name('test')
           if len(testcase_ref):
@@ -479,7 +445,6 @@ jobs:
            | lava_template | ${lava_template} |
            | testcase_path | ${testcase_path} |
            | kernel_download_url | ${kernel_download_url} |
-           | initramfs_download_url | ${initramfs_download_url} |
            | rootfs_download_url | ${rootfs_download_url} |
            | testcase_ref | ${testcase_ref} |
            | testitem_name | ${testitem_name} |
