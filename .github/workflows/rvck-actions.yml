@@ -90,8 +90,10 @@ jobs:
       testcase_path: ${{ needs.parse-request.outputs.testcase_path }}
       kernel_files_url: ${{ needs.kernel-build.outputs.kernel_files_url }}
       kernel_md5sum: ${{ needs.kernel-build.outputs.kernel_md5sum }}
+      initramfs_md5sum: ${{ needs.kernel-build.outputs.initramfs_md5sum }}
       ltp_testsuite: ${{ needs.parse-request.outputs.ltp_testsuite }}
       rootfs_download_url: ${{ needs.kernel-build.outputs.rootfs_download_url }}
+      initramfs_download_url: ${{ needs.kernel-build.outputs.initramfs_download_url }}
 
   lava-trigger-sg2042:
     needs: [parse-request, kernel-build]
@@ -105,8 +107,10 @@ jobs:
       testcase_path: ${{ needs.parse-request.outputs.testcase_path }}
       kernel_files_url: ${{ needs.kernel-build.outputs.kernel_files_url }}
       kernel_md5sum: ${{ needs.kernel-build.outputs.kernel_md5sum }}
+      initramfs_md5sum: ${{ needs.kernel-build.outputs.initramfs_md5sum }}
       ltp_testsuite: ${{ needs.parse-request.outputs.ltp_testsuite }}
       rootfs_download_url: ${{ needs.kernel-build.outputs.rootfs_download_url }}
+      initramfs_download_url: ${{ needs.kernel-build.outputs.initramfs_download_url }}
   
   lava-trigger-k1:
     needs: [parse-request, kernel-build]
@@ -120,8 +124,10 @@ jobs:
       testcase_path: ${{ needs.parse-request.outputs.testcase_path }}
       kernel_files_url: ${{ needs.kernel-build.outputs.kernel_files_url }}
       kernel_md5sum: ${{ needs.kernel-build.outputs.kernel_md5sum }}
+      initramfs_md5sum: ${{ needs.kernel-build.outputs.initramfs_md5sum }}
       ltp_testsuite: ${{ needs.parse-request.outputs.ltp_testsuite }}
       rootfs_download_url: ${{ needs.kernel-build.outputs.rootfs_download_url }}
+      initramfs_download_url: ${{ needs.kernel-build.outputs.initramfs_download_url }}
 
   lava-trigger-lpi4a:
     needs: [parse-request, kernel-build]
@@ -135,8 +141,10 @@ jobs:
       testcase_path: ${{ needs.parse-request.outputs.testcase_path }}
       kernel_files_url: ${{ needs.kernel-build.outputs.kernel_files_url }}
       kernel_md5sum: ${{ needs.kernel-build.outputs.kernel_md5sum }}
+      initramfs_md5sum: ${{ needs.kernel-build.outputs.initramfs_md5sum }}
       ltp_testsuite: ${{ needs.parse-request.outputs.ltp_testsuite }}
       rootfs_download_url: ${{ needs.kernel-build.outputs.rootfs_download_url }}
+      initramfs_download_url: ${{ needs.kernel-build.outputs.initramfs_download_url }}
 
   check-patch:
     needs: [parse-request]
