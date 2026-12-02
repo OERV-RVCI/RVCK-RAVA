@@ -120,7 +120,6 @@ jobs:
           issue_id: ${{ github.event.pull_request.number || github.event.issue.number }}
           comment_id: ${{ github.event.comment.id }}
           input_kernel_md5sum: ${{ inputs.kernel_md5sum }}
-          input_initramfs_md5sum: ${{ inputs.initramfs_md5sum }}
           max_wait_attempts: ${{ inputs.max_wait_attempts }}
         shell: bash
         run: |
@@ -150,7 +149,7 @@ jobs:
           fi
           echo "kernel_md5sum=$kernel_md5sum" >> $GITHUB_OUTPUT
 
-          initramfs_md5sum="$input_initramfs_md5sum"
+          initramfs_md5sum="${{ inputs.initramfs_md5sum }}"
           if [ -z "$initramfs_md5sum" ]; then
               initramfs_md5sum=$(curl "${initramfs_download_url}.md5sum" 2>/dev/null | awk '{print $1}' || echo "")
           fi
@@ -272,9 +271,6 @@ jobs:
               if data['device_type'] == 'qemu':
                   if 'context' in data and 'extra_options' in data['context']:
                       data['context']['extra_options'] = [i.replace('root=/dev/vda', 'root=/dev/vdb') for i in list(data['context']['extra_options'])]
-                  deploy_action['images']['initrd'] = {'image_arg': '-initrd {initrd}', 'url': initramfs_download_url}
-              else:
-                  deploy_action['initrd'] = {'image_arg': '-initrd {initrd}', 'url': initramfs_download_url}
 
               if initramfs_md5sum:
                   if data['device_type'] == 'qemu':
