@@ -271,13 +271,7 @@ jobs:
               if data['device_type'] == 'qemu':
                   if 'context' in data and 'extra_options' in data['context']:
                       data['context']['extra_options'] = [i.replace('root=/dev/vda', 'root=/dev/vdb') for i in list(data['context']['extra_options'])]
-
-              if initramfs_md5sum:
-                  if data['device_type'] == 'qemu':
-                      deploy_action['images']['initrd']['md5sum'] = initramfs_md5sum
-                  else:
-                      deploy_action['initrd']['md5sum'] = initramfs_md5sum
-
+          
           test_action = get_action_by_name('test')
           if len(testcase_ref):
               test_action['definitions'][0]['revision'] = testcase_ref
