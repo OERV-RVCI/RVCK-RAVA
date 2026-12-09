@@ -324,7 +324,7 @@ jobs:
         with:
           path: is_lava_finish.txt
           # An explicit key for restoring and saving the cache
-          key: is_lava_finish-${{ github.run_id	}}-${{ needs.lava-trigger.outputs.lava_jobid }}
+          key: is_lava_finish-${{ needs.lava-trigger.outputs.device_type }}-${{ github.run_id	}}-${{ needs.lava-trigger.outputs.lava_jobid }}
           # Check if a cache entry exists for the given input(s) (key, restore-keys) without downloading the cache
           lookup-only: true
       
@@ -360,7 +360,7 @@ jobs:
         if: ${{ steps.wait-result.outputs.is_lava_finish }}
         uses: actions/cache@v4.2.3
         with:
-          key: is_lava_finish-${{ github.run_id	}}-${{ needs.lava-trigger.outputs.lava_jobid }}
+          key: is_lava_finish-${{ needs.lava-trigger.outputs.device_type }}-${{ github.run_id	}}-${{ needs.lava-trigger.outputs.lava_jobid }}
           path: is_lava_finish.txt
           
   on-cancel:
