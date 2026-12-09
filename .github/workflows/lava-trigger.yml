@@ -11,6 +11,11 @@ on:
         description: '内核文件夹链接'
         type: string
         required: true
+      
+      initramfs_download_url:
+        description: 'initramfs 下载链接'
+        required: true
+        type: string
 
       kernel_md5sum:
         description: '内核md5sum'
@@ -26,6 +31,7 @@ on:
         description: 'rootfs下载链接'
         required: false
         type: string
+        default: 'https://fast-mirror.isrc.ac.cn/openeuler-sig-riscv/openEuler-RISC-V/RVCK/openEuler24.03-LTS-SP3/openEuler-24.03-LTS-SP3-RVA20-rootfs'
 
       testcase_repo:
         description: 'lava 仓库地址, {owner}/{repo}'
@@ -72,7 +78,7 @@ on:
 env:
   kernel_files_url: ${{ inputs.kernel_files_url }}
   kernel_download_url: ${{ inputs.kernel_files_url }}/Image
-  initramfs_download_url: ${{ inputs.kernel_files_url }}/initramfs.img
+  initramfs_download_url: ${{ inputs.initramfs_download_url }}
   testcase_repo: ${{ inputs.testcase_repo }}
   testcase_repo_url: ${{ inputs.testcase_repo_url }}
   testcase_ref: ${{ inputs.testcase_ref }}
@@ -113,9 +119,7 @@ jobs:
           event_name: ${{ github.event_name }}
           issue_id: ${{ github.event.pull_request.number || github.event.issue.number }}
           comment_id: ${{ github.event.comment.id }}
-          input_rootfs_download_url: ${{ inputs.rootfs_download_url }}
           input_kernel_md5sum: ${{ inputs.kernel_md5sum }}
-          input_initramfs_md5sum: ${{ inputs.initramfs_md5sum }}
           max_wait_attempts: ${{ inputs.max_wait_attempts }}
         shell: bash
         run: |
@@ -133,23 +137,19 @@ jobs:
 
           echo "testitem_name=${job_name}_$(echo "${testcase_path}" | awk -F'/' '{print $2}')_${device_type}" >> $GITHUB_OUTPUT
           
-          rootfs_download_url="${input_rootfs_download_url}"
-          if [ -z "$rootfs_download_url" ]; then
-            if [ "$device_type" = qemu ]; then
-              rootfs_download_url="https://fast-mirror.isrc.ac.cn/openeuler-sig-riscv/openEuler-RISC-V/RVCK/openEuler24.03-LTS-SP3/openEuler-24.03-LTS-SP3-RVA20-rootfs.img.zst"
-            else
-              rootfs_download_url="https://fast-mirror.isrc.ac.cn/openeuler-sig-riscv/openEuler-RISC-V/RVCK/openEuler24.03-LTS-SP3/openEuler-24.03-LTS-SP3-RVA20-rootfs.tar.gz"
-            fi
+          if [ "$device_type" = qemu ]; then
+            echo "rootfs_download_url=${{ inputs.rootfs_download_url }}.img.zst" >> $GITHUB_OUTPUT
+          else
+            echo "rootfs_download_url=${{ inputs.rootfs_download_url }}.tar.gz" >> $GITHUB_OUTPUT
           fi
-          echo "rootfs_download_url=$rootfs_download_url" >> $GITHUB_OUTPUT
-
+          
           kernel_md5sum="$input_kernel_md5sum"
           if [ -z "$kernel_md5sum" ]; then
               kernel_md5sum=$(curl "${kernel_download_url}.md5sum" 2>/dev/null | awk '{print $1}' || echo "")
           fi
           echo "kernel_md5sum=$kernel_md5sum" >> $GITHUB_OUTPUT
 
-          initramfs_md5sum="$input_initramfs_md5sum"
+          initramfs_md5sum="${{ inputs.initramfs_md5sum }}"
           if [ -z "$initramfs_md5sum" ]; then
               initramfs_md5sum=$(curl "${initramfs_download_url}.md5sum" 2>/dev/null | awk '{print $1}' || echo "")
           fi
@@ -271,16 +271,7 @@ jobs:
               if data['device_type'] == 'qemu':
                   if 'context' in data and 'extra_options' in data['context']:
                       data['context']['extra_options'] = [i.replace('root=/dev/vda', 'root=/dev/vdb') for i in list(data['context']['extra_options'])]
-                  deploy_action['images']['initrd'] = {'image_arg': '-initrd {initrd}', 'url': initramfs_download_url}
-              else:
-                  deploy_action['initrd'] = {'image_arg': '-initrd {initrd}', 'url': initramfs_download_url}
-
-              if initramfs_md5sum:
-                  if data['device_type'] == 'qemu':
-                      deploy_action['images']['initrd']['md5sum'] = initramfs_md5sum
-                  else:
-                      deploy_action['initrd']['md5sum'] = initramfs_md5sum
-
+          
           test_action = get_action_by_name('test')
           if len(testcase_ref):
               test_action['definitions'][0]['revision'] = testcase_ref
@@ -333,7 +324,7 @@ jobs:
         with:
           path: is_lava_finish.txt
           # An explicit key for restoring and saving the cache
-          key: is_lava_finish-${{ github.run_id	}}-${{ needs.lava-trigger.outputs.lava_jobid }}
+          key: is_lava_finish-${{ needs.lava-trigger.outputs.device_type }}-${{ github.run_id	}}-${{ needs.lava-trigger.outputs.lava_jobid }}
           # Check if a cache entry exists for the given input(s) (key, restore-keys) without downloading the cache
           lookup-only: true
       
@@ -369,7 +360,7 @@ jobs:
         if: ${{ steps.wait-result.outputs.is_lava_finish }}
         uses: actions/cache@v4.2.3
         with:
-          key: is_lava_finish-${{ github.run_id	}}-${{ needs.lava-trigger.outputs.lava_jobid }}
+          key: is_lava_finish-${{ needs.lava-trigger.outputs.device_type }}-${{ github.run_id	}}-${{ needs.lava-trigger.outputs.lava_jobid }}
           path: is_lava_finish.txt
           
   on-cancel:
