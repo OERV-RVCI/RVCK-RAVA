@@ -98,20 +98,6 @@ jobs:
             echo "kernel_build_result=false" >> $GITHUB_OUTPUT
           fi
       
-      - name: show guix log
-        if: ${{ !cancelled() }}
-        run: |
-          for logfile in "${kernel_result_dir}"/*/*.log; do
-            if [ ! -f "$logfile" ]; then continue; fi
-
-            echo "--------------------"
-            echo "logfile: ${logfile##*/}"
-            echo "--------------------"
-            cat $logfile || true
-            echo "===================="
-            echo ""
-          done
-  
       - name: initramfs-rootfs-build
         id: initramfs-rootfs-build
         shell: bash
