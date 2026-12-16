@@ -243,7 +243,8 @@ jobs:
                     .replace("${testcase_path}", testcase_path)\
                     .replace("${ltp_testsuite}", ltp_testsuite)\
                     .replace("${dtb_url}", dtb_url)\
-                    .replace("${ramdisk_url}", initramfs_download_url)
+                    .replace("${ramdisk_url}", initramfs_download_url)\
+                    .replace("${initramfs_url}", initramfs_download_url)
 
           data = yaml.safe_load(content)
 
