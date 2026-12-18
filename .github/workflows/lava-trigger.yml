@@ -426,6 +426,11 @@ jobs:
         shell: bash
         run: |
           set -x
+          # 评论中展示对外镜像地址, LAVA 实际下载仍使用内网地址
+          public_mirror="https://fast-mirror.isrc.ac.cn/openeuler-sig-riscv/openEuler-RISC-V/RVCK/"
+          kernel_download_url="${kernel_download_url/http:\/\/10.30.190.110\/openEuler-RISC-V\/RVCK\//$public_mirror}"
+          initramfs_download_url="${initramfs_download_url/http:\/\/10.30.190.110\/openEuler-RISC-V\/RVCK\//$public_mirror}"
+          rootfs_download_url="${rootfs_download_url/http:\/\/10.30.190.110\/openEuler-RISC-V\/RVCK\//$public_mirror}"
           lava_health=""
           for _ in {0..5}; do
             lava_health="$(lavacli --uri https://${lava_admin_token}@${lava_server}/RPC2/ jobs show ${lava_jobid} | grep 'Health ' | awk '{print $NF}')"
