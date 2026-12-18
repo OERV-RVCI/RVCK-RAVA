@@ -18,7 +18,7 @@ on:
       guix_image:
         type: string
         description: 'guix docker镜像'
-        default: 'hub.oepkgs.net/oerv-ci/guix-kernel-cross-build:openeuler-release'
+        default: 'hub.oepkgs.net/rvci/guix-kernel-cross-build:openeuler-release'
       initramfs_rootfs_build_image:
         type: string
         description: 'initramfs-rootfs-build docker镜像'
