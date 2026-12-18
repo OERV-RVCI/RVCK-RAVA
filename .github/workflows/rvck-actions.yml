@@ -6,7 +6,7 @@ on:
       guix_image:
         type: string
         description: 'guix docker镜像'
-        default: 'hub.oepkgs.net/rvci/guix-kernel-cross-build:dev'
+        default: 'hub.oepkgs.net/rvci/guix-kernel-cross-build:openeuler-release'
 
     secrets: 
       RSYNC_PASSPHRASE: 
