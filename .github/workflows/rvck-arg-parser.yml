@@ -1,0 +1,100 @@
+name: rvck arg parser
+
+on:
+  workflow_call:
+    outputs: 
+      REPO:
+        description: 'kernel repo'
+        value: ${{ jobs.parse-request.outputs.REPO }}
+      FETCH_REF:
+        description: '需要拉取的代码分支或commit_sha'
+        value: ${{ jobs.parse-request.outputs.FETCH_REF }}
+      SRC_REF:
+        description: 'pr请求, base分支'
+        value: ${{ jobs.parse-request.outputs.SRC_REF }}
+      ISSUE_ID:
+        description: 'pr|issue请求, issue id'
+        value: ${{ jobs.parse-request.outputs.ISSUE_ID }}
+      COMMIT_URL:
+        description: '代码提交链接, pr|commit'
+        value: ${{ jobs.parse-request.outputs.COMMIT_URL }}
+      NEED_RUN_JOB:
+        description: '需要执行的job'
+        value: ${{ jobs.parse-request.outputs.NEED_RUN_JOB }}
+      testcase_repo:
+        description: lava 仓库地址
+        value: ${{ jobs.parse-request.outputs.testcase_repo }}
+      testcase_path:
+        description: lava 需要执行的用例yaml 文件路径
+        value: ${{ jobs.parse-request.outputs.testcase_path }}
+      lava_hardware:
+        description: 需要执行lava的硬件
+        value: ${{ jobs.parse-request.outputs.lava_hardware }}
+      ltp_testsuite:
+        description: ltp 测试类型
+        value: ${{ jobs.parse-request.outputs.ltp_testsuite }}
+      lava_template_qemu:
+        description: lava qemu 测试模板
+        value: ${{ jobs.parse-request.outputs.lava_template_qemu }}
+      lava_template_sg2042:
+        description: lava sg2042 测试模板
+        value: ${{ jobs.parse-request.outputs.lava_template_sg2042 }}
+      lava_template_k1:
+        description: lava k1 测试模板
+        value: ${{ jobs.parse-request.outputs.lava_template_k1 }}
+      lava_template_lpi4a:
+        description: lava lpi4a 测试模板
+        value: ${{ jobs.parse-request.outputs.lava_template_lpi4a }}
+
+   
+jobs:
+  parse-request:
+    runs-on: 'ubuntu-24.04'
+    outputs:
+      REPO: ${{ steps.parse-request.outputs.REPO }}
+      FETCH_REF: ${{ steps.parse-request.outputs.FETCH_REF }}
+      SRC_REF: ${{ steps.parse-request.outputs.SRC_REF }}
+      ISSUE_ID: ${{ steps.parse-request.outputs.ISSUE_ID }}
+      COMMIT_URL: ${{ steps.parse-request.outputs.COMMIT_URL }}
+      NEED_RUN_JOB: ${{ steps.parse-request.outputs.NEED_RUN_JOB }}
+      testcase_repo: ${{ steps.parse-request.outputs.testcase_repo }}
+      lava_template_qemu: ${{ steps.parse-request.outputs.lava_template_qemu }}
+      lava_template_sg2042: ${{ steps.parse-request.outputs.lava_template_sg2042 }}
+      lava_template_k1: ${{ steps.parse-request.outputs.lava_template_k1 }}
+      lava_template_lpi4a: ${{ steps.parse-request.outputs.lava_template_lpi4a }}
+      testcase_path: ${{ steps.parse-request.outputs.testcase_path }}
+      lava_hardware: ${{ steps.parse-request.outputs.lava_hardware }}
+      ltp_testsuite: ${{ steps.parse-request.outputs.ltp_testsuite }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      github_json: "${{ toJson(github) }}"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: |
+            .github/scripts/rvck-arg-parser.py
+          sparse-checkout-cone-mode: false
+        
+      - run: python3 .github/scripts/rvck-arg-parser.py
+
+      - id: parse-request
+        run: |
+          echo "REPO=$(cat REPO)" >> $GITHUB_OUTPUT
+          echo "FETCH_REF=$(cat FETCH_REF)" >> $GITHUB_OUTPUT
+          echo "SRC_REF=$(cat SRC_REF)" >> $GITHUB_OUTPUT
+          echo "ISSUE_ID=$(cat ISSUE_ID)" >> $GITHUB_OUTPUT
+          echo "COMMIT_URL=$(cat COMMIT_URL)" >> $GITHUB_OUTPUT
+          echo "NEED_RUN_JOB=$(cat job || echo 'kunit-test,kernel-build,check-patch,lava-trigger')" >> $GITHUB_OUTPUT
+          echo "testcase_repo=$(cat testcase_repo || echo 'RVCK-Project/lavaci')" >> $GITHUB_OUTPUT
+          echo "lava_hardware=$(cat lava_hardware || echo '')" >> $GITHUB_OUTPUT
+          for f in lava_template_*; do
+                [ ! -f "$f" ] && continue
+                echo "$f=$(cat "$f")" >> $GITHUB_OUTPUT
+          done
+
+          echo "testcase_path=$(cat testcase_path || echo '')" >> $GITHUB_OUTPUT
+          echo "ltp_testsuite=$(cat ltp_testsuite || echo 'math')" >> $GITHUB_OUTPUT
+          
+

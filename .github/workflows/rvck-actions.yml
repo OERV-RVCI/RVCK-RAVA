@@ -17,7 +17,7 @@ on:
 
 jobs:
   parse-request:
-    uses: ./.github/workflows/parse-rvck.yml
+    uses: ./.github/workflows/rvck-arg-parser.yml
 #    secrets: inherit
   
   pre-check:
