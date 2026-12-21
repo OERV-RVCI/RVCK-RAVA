@@ -3,11 +3,33 @@ name: RVCK CI
 on:
   workflow_call:
     inputs:
+      job: 
+        type: string
+        description: 需要执行的任务
+        default: 'kunit-test,kernel-build,check-patch,lava-trigger'
+      testcase_repo: 
+        type: string
+        description: lava仓库
+        default: 'RVCK-Project/lavaci'
+      ltp_testsuite: 
+        type: string
+        default: 'math'
+      testcase_path: 
+        type: string
+        description: lava测试配置路径
+        default: 'lava-testcases/common-test/ltp/ltp.yaml'
+      lava_hardware:
+        type: string
+        description: '需要执行lava测试的硬件'
+        default: ${{ vars.RAVA_SUPPORT_DEVICE }} # example: ['<hardware1>', '<hardware2>']
+      lava_hardware_template_map:
+        type: string
+        description: 'map[hardware][testcase_path] = template'
+        default: ${{ vars.RVCKCI_DEFAULT_CASE }}, # example: {'<lava_hardware>': {'<lava_testcase_path>': '<lava_template>'}}
       guix_image:
         type: string
         description: 'guix docker镜像'
         default: 'hub.oepkgs.net/rvci/guix-kernel-cross-build:release'
-
     secrets: 
       RSYNC_PASSPHRASE: 
         description: 'rsync上传内核所需密码'
@@ -17,12 +39,35 @@ on:
 
 jobs:
   parse-request:
-    uses: ./.github/workflows/parse-rvck.yml
-#    secrets: inherit
+    runs-on: 'ubuntu-24.04'
+    outputs:
+      fetch_ref: ${{ steps.parse-args.outputs.fetch_ref }}
+      src_ref: ${{ steps.parse-args.outputs.src_ref }}
+      commit_url: ${{ steps.parse-args.outputs.commit_url }}
+      upload_dir: ${{ steps.parse-args.outputs.upload_dir }}
+      job: ${{ steps.parse-args.outputs.job || inputs.job }}
+      guix_image: ${{ steps.parse-args.outputs.guix_image || inputs.guix_image }}
+      testcase_repo: ${{ steps.parse-args.outputs.testcase_repo || inputs.testcase_repo }}
+      ltp_testsuite: ${{ steps.parse-args.outputs.ltp_testsuite || inputs.ltp_testsuite }}
+      testcase_path: ${{ steps.parse-args.outputs.testcase_path || inputs.testcase_path }}
+      lava_hardware: ${{ steps.parse-args.outputs.lava_hardware || inputs.lava_hardware }}
+      lava_hardware_template_map: ${{ steps.parse-args.outputs.lava_hardware_template_map || inputs.lava_hardware_template_map }}
+    env:
+      github_json: "${{ toJson(github) }}"
+      vars_RVCKCI_DEFAULT_CASE: "${{ vars.RVCKCI_DEFAULT_CASE }}"
+      vars_RAVA_SUPPORT_DEVICE: "${{ vars.RAVA_SUPPORT_DEVICE }}"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          sparse-checkout: .github/scripts/rvck-arg-parser.py
+          sparse-checkout-cone-mode: false
+      - id: parse-args
+        run: python3 .github/scripts/rvck-arg-parser.py
   
   pre-check:
     needs: [parse-request]
-    if: ${{ !cancelled() && needs.parse-request.outputs.REPO }}
     permissions:
       issues: write
       pull-requests: write
@@ -47,11 +92,10 @@ jobs:
         |:-:|:-:|
         | repository | ${{ github.repository }} |
         | head ref | ${{ needs.parse-request.outputs.FETCH_REF }} |
-        | base ref | ${{ needs.parse-request.outputs.SRC_REF }} |
         |LAVA repo | ${{ needs.parse-request.outputs.testcase_repo }} |
         |LAVA hardware | ${{ needs.parse-request.outputs.lava_hardware }} |
         |LAVA Testcase path | ${{ needs.parse-request.outputs.testcase_path }} |
-        |need run job | ${{ needs.parse-request.outputs.NEED_RUN_JOB }} |
+        |need run job | ${{ needs.parse-request.outputs.job }} |
 
         </details>
         
@@ -61,103 +105,103 @@ jobs:
   kunit-test:
     needs: [parse-request]
     uses: ./.github/workflows/kunit-test.yml
-    if: ${{ needs.parse-request.outputs.REPO && contains(needs.parse-request.outputs.NEED_RUN_JOB, 'kunit-test') }}
+    if: ${{ contains(needs.parse-request.outputs.job, 'kunit-test') }}
     with:
-      kernel_src_repo: ${{ needs.parse-request.outputs.REPO }}
-      fetch_ref: ${{ needs.parse-request.outputs.FETCH_REF }}
+      kernel_src_repo: ${{ github.event.repository.clone_url }}
+      fetch_ref: ${{ needs.parse-request.outputs.fetch_ref }}
   
   kernel-build:
     needs: [parse-request]
-    if: ${{ needs.parse-request.outputs.REPO && contains(needs.parse-request.outputs.NEED_RUN_JOB, 'kernel-build') }}
+    if: ${{ contains(needs.parse-request.outputs.job, 'kernel-build') }}
     uses: ./.github/workflows/kernel-build.yml
     with:
-      commit_url: ${{ needs.parse-request.outputs.COMMIT_URL }}
-      upload_dir: ${{ github.repository }}/${{ format('{0}_{1}_{2}', needs.parse-request.outputs.ISSUE_ID, github.run_id, github.run_attempt) }}
-      guix_image: ${{ inputs.guix_image }}
+      commit_url: ${{ needs.parse-request.outputs.commit_url }}
+      upload_dir: ${{ needs.parse-request.outputs.upload_dir }}
+      guix_image: ${{ needs.parse-request.outputs.guix_image }}
     secrets:
       rync_passphrase: ${{ secrets.RSYNC_PASSPHRASE }}
 
       
   lava-trigger-qemu:
     needs: [parse-request, kernel-build]
-    if: ${{ needs.parse-request.outputs.lava_template_qemu && contains(needs.parse-request.outputs.NEED_RUN_JOB, 'lava-trigger') }}
+    if: ${{ contains(needs.parse-request.outputs.job, 'lava-trigger') && contains(needs.parse-request.outputs.lava_hardware, 'qemu') }}
     uses: ./.github/workflows/lava-trigger.yml
     secrets: 
       lava_token: ${{ secrets.LAVA_TOKEN }}
     with:
       testcase_repo: ${{ needs.parse-request.outputs.testcase_repo }}
-      lava_template: ${{ needs.parse-request.outputs.lava_template_qemu }}
+      lava_template: ${{ fromJson(needs.parse-request.outputs.lava_hardware_template_map)['qemu'][needs.parse-request.outputs.testcase_path] }}
       testcase_path: ${{ needs.parse-request.outputs.testcase_path }}
+      ltp_testsuite: ${{ needs.parse-request.outputs.ltp_testsuite }}
       kernel_files_url: ${{ needs.kernel-build.outputs.kernel_files_url }}
       kernel_md5sum: ${{ needs.kernel-build.outputs.kernel_md5sum }}
       initramfs_md5sum: ${{ needs.kernel-build.outputs.initramfs_md5sum }}
-      ltp_testsuite: ${{ needs.parse-request.outputs.ltp_testsuite }}
       rootfs_download_url: ${{ needs.kernel-build.outputs.rootfs_download_url }}
       initramfs_download_url: ${{ needs.kernel-build.outputs.initramfs_download_url }}
 
   lava-trigger-sg2042:
     needs: [parse-request, kernel-build]
-    if: ${{ needs.parse-request.outputs.lava_template_sg2042 && contains(needs.parse-request.outputs.NEED_RUN_JOB, 'lava-trigger') }}
+    if: ${{ contains(needs.parse-request.outputs.job, 'lava-trigger') && contains(needs.parse-request.outputs.lava_hardware, 'sg2042') }}
     uses: ./.github/workflows/lava-trigger.yml
     secrets: 
       lava_token: ${{ secrets.LAVA_TOKEN }}
     with:
       testcase_repo: ${{ needs.parse-request.outputs.testcase_repo }}
-      lava_template: ${{ needs.parse-request.outputs.lava_template_sg2042 }}
+      lava_template: ${{ fromJson(needs.parse-request.outputs.lava_hardware_template_map)['sg2042'][needs.parse-request.outputs.testcase_path] }}
       testcase_path: ${{ needs.parse-request.outputs.testcase_path }}
+      ltp_testsuite: ${{ needs.parse-request.outputs.ltp_testsuite }}
       kernel_files_url: ${{ needs.kernel-build.outputs.kernel_files_url }}
       kernel_md5sum: ${{ needs.kernel-build.outputs.kernel_md5sum }}
       initramfs_md5sum: ${{ needs.kernel-build.outputs.initramfs_md5sum }}
-      ltp_testsuite: ${{ needs.parse-request.outputs.ltp_testsuite }}
       rootfs_download_url: ${{ needs.kernel-build.outputs.rootfs_download_url }}
       initramfs_download_url: ${{ needs.kernel-build.outputs.initramfs_download_url }}
-  
+
   lava-trigger-k1:
     needs: [parse-request, kernel-build]
-    if: ${{ needs.parse-request.outputs.lava_template_k1 && contains(needs.parse-request.outputs.NEED_RUN_JOB, 'lava-trigger') }}
+    if: ${{ contains(needs.parse-request.outputs.job, 'lava-trigger') && contains(needs.parse-request.outputs.lava_hardware, 'k1') }}
     uses: ./.github/workflows/lava-trigger.yml
     secrets: 
       lava_token: ${{ secrets.LAVA_TOKEN }}
     with:
       testcase_repo: ${{ needs.parse-request.outputs.testcase_repo }}
-      lava_template: ${{ needs.parse-request.outputs.lava_template_k1 }}
+      lava_template: ${{ fromJson(needs.parse-request.outputs.lava_hardware_template_map)['k1'][needs.parse-request.outputs.testcase_path] }}
       testcase_path: ${{ needs.parse-request.outputs.testcase_path }}
+      ltp_testsuite: ${{ needs.parse-request.outputs.ltp_testsuite }}
       kernel_files_url: ${{ needs.kernel-build.outputs.kernel_files_url }}
       kernel_md5sum: ${{ needs.kernel-build.outputs.kernel_md5sum }}
       initramfs_md5sum: ${{ needs.kernel-build.outputs.initramfs_md5sum }}
-      ltp_testsuite: ${{ needs.parse-request.outputs.ltp_testsuite }}
       rootfs_download_url: ${{ needs.kernel-build.outputs.rootfs_download_url }}
       initramfs_download_url: ${{ needs.kernel-build.outputs.initramfs_download_url }}
 
   lava-trigger-lpi4a:
     needs: [parse-request, kernel-build]
-    if: ${{ needs.parse-request.outputs.lava_template_lpi4a && contains(needs.parse-request.outputs.NEED_RUN_JOB, 'lava-trigger') }}
+    if: ${{ contains(needs.parse-request.outputs.job, 'lava-trigger') && contains(needs.parse-request.outputs.lava_hardware, 'lpi4a') }}
     uses: ./.github/workflows/lava-trigger.yml
     secrets: 
       lava_token: ${{ secrets.LAVA_TOKEN }}
     with:
       testcase_repo: ${{ needs.parse-request.outputs.testcase_repo }}
-      lava_template: ${{ needs.parse-request.outputs.lava_template_lpi4a }}
+      lava_template: ${{ fromJson(needs.parse-request.outputs.lava_hardware_template_map)['lpi4a'][needs.parse-request.outputs.testcase_path] }}
       testcase_path: ${{ needs.parse-request.outputs.testcase_path }}
+      ltp_testsuite: ${{ needs.parse-request.outputs.ltp_testsuite }}
       kernel_files_url: ${{ needs.kernel-build.outputs.kernel_files_url }}
       kernel_md5sum: ${{ needs.kernel-build.outputs.kernel_md5sum }}
       initramfs_md5sum: ${{ needs.kernel-build.outputs.initramfs_md5sum }}
-      ltp_testsuite: ${{ needs.parse-request.outputs.ltp_testsuite }}
       rootfs_download_url: ${{ needs.kernel-build.outputs.rootfs_download_url }}
       initramfs_download_url: ${{ needs.kernel-build.outputs.initramfs_download_url }}
 
   check-patch:
     needs: [parse-request]
-    if: ${{ needs.parse-request.outputs.SRC_REF && contains(needs.parse-request.outputs.NEED_RUN_JOB, 'check-patch') }}
+    if: ${{ needs.parse-request.outputs.src_ref && contains(needs.parse-request.outputs.NEED_RUN_JOB, 'check-patch') }}
     uses: ./.github/workflows/check-patch.yml
     secrets: inherit
     with:
-      kernel_src_repo: ${{ needs.parse-request.outputs.REPO }}
-      fetch_ref: ${{ needs.parse-request.outputs.FETCH_REF }}
-      src_ref: ${{ needs.parse-request.outputs.SRC_REF }}
+      kernel_src_repo: ${{ github.event.repository.clone_url }}
+      fetch_ref: ${{ needs.parse-request.outputs.fetch_ref }}
+      src_ref: ${{ needs.parse-request.outputs.src_ref }}
   
   collect-result:
-    if: ${{ !cancelled() && needs.parse-request.outputs.REPO }}
+    if: ${{ !cancelled() }}
     needs: [parse-request, pre-check, kunit-test, kernel-build, lava-trigger-qemu, lava-trigger-sg2042, lava-trigger-k1, lava-trigger-lpi4a, check-patch]
     permissions:
       issues: write
