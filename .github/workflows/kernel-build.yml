@@ -22,7 +22,7 @@ on:
       initramfs_rootfs_build_image:
         type: string
         description: 'initramfs-rootfs-build docker镜像'
-        default: 'hub.oepkgs.net/rvci/rava-initramfs-rootfs-build:openeuler-release'
+        default: 'hub.oepkgs.net/rvci/rava-initramfs-rootfs-build:openeuler-dev'
       initramfs_rootfs_build_profile:
         type: string
         description: 'initramfs-rootfs-build profile'
