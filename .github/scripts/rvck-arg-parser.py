@@ -2,6 +2,7 @@
 
 import json
 import os
+from textwrap import indent
 
 # ${{ vars.RVCKCI_DEFAULT_CASE }}, example: {'<lava_hardware>': {'<lava_testcase_path>': '<lava_template>'}}
 vars_RVCKCI_DEFAULT_CASE = json.loads(os.environ['vars_RVCKCI_DEFAULT_CASE'])
@@ -14,9 +15,11 @@ def trait_cmd(content: str):
     res = {}
     for item in content.split():
         if '=' not in item:
+            res[item.strip()] = True
             continue
         splited = item.strip().split(maxsplit=1)
         res[splited[0]] = splited[1]
+    print("cmd key value:", json.dumps(res, indent=2))
     return res
 
 
@@ -67,18 +70,51 @@ def upload_dir(github_json: dict):
         'number') or github_json['event']['issue']['number']
     return f"{github_json['repository']}/{issue_id}_{github_json['run_id']}_{github_json['run_attempt']}"
 
+def issue_id(github_json:dict):
+    """issue_id|pr_id"""
+
+    if github_json['event_name'].startswith('pull_request'):
+        return github_json['event']['number']
+    
+    if github_json['event_name'] == 'issue_comment' and 'pull_request' in github_json['event']['issue']:
+        return github_json['event']['issue']['number']
+
+    if github_json['event_name'] == 'issues':
+        return github_json['event']['issue']['number']
+
+def comment_id(github_json: dict):
+    """comment_id"""
+    if github_json['event_name'] == 'issue_comment':
+        return github_json['event']['comment']['id']
+
 def parse_check_args(github_json: dict, cmd_key_value: dict):
     """执行check"""
-    for func in [fetch_ref, commit_url, upload_dir]:
-        cmd_key_value.setdefault(func.__name__, func(github_json))
-    # template = {
-    #     f"{hardware}": vars_RVCKCI_DEFAULT_CASE[hardware][res['testcase_path']]
-    #     for hardware in (cmd_key_value.get('lava_hardware', '').split() or vars_RAVA_SUPPORT_DEVICE)
-    #     if hardware in vars_RAVA_SUPPORT_DEVICE
-    # })
+    cmd_key_value['cmd'] = '/check'
 
+    if cmd_key_value.get('fetch_ref'):
+        cmd_key_value['commit_url'] = f"{github_json['server_url']}/{github_json['repository']}/commit/{cmd_key_value['fetch_ref']}"
+    else:
+        cmd_key_value['commit_url'] = commit_url(github_json)
+
+    for func in [fetch_ref, upload_dir]:
+        cmd_key_value[func.__name__] = cmd_key_value.get(func.__name__) or func(github_json)
+    for func in [issue_id, comment_id]:
+        cmd_key_value[func.__name__] = func(github_json)
+    
     github_output(cmd_key_value)
 
+def parse_rerun_args(github_json: dict, cmd_key_value: dict):
+    """执行rerun"""
+    if cmd_key_value.get('/rerun') == True:
+        cmd_key_value['cmd'] = '/rerun'
+    elif cmd_key_value.get('/rerun-failed-jobs') == True:
+        cmd_key_value['cmd'] = '/rerun-failed-jobs'
+
+    for func in [issue_id, comment_id]:
+        cmd_key_value[func.__name__] = func(github_json)
+    cmd_key_value['job'] = 'rerun-pr-latest-action'
+    
+    github_output(cmd_key_value)
 
 def main():
     github_json = json.loads(os.getenv('github_json', '{}'))
@@ -98,11 +134,12 @@ def main():
             cmd_key_value = trait_cmd(
                 github_json['event']['comment']['body'].strip())
             parse_check_args(github_json, cmd_key_value)
-        elif str(github_json['event']['comment']['body'] or '').strip().startswith('/run') and 'pull_request' in github_json['event']['issue']:
+        elif str(github_json['event']['comment']['body'] or '').strip().startswith(('/rerun', '/rerun-failed-jobs')) and 'pull_request' in github_json['event']['issue']:
             '执行 rerun'
-            cmd_key_value = trait_cmd(
-                github_json['event']['comment']['body'].strip())
-
+            cmd_key_value = trait_cmd(github_json['event']['comment']['body'].strip())
+            parse_rerun_args(github_json, cmd_key_value)
+    elif github_json['event_name'].startswith('pull_request'):
+        parse_check_args(github_json, cmd_key_value)
     elif github_json['event_name'] == 'push' and github_json['ref_type'] == 'tag':
         print("'执行update_latest', 等价于/check job=kernel-build, update_latest={github_json['repository']}/latest")
         parse_check_args(github_json, {

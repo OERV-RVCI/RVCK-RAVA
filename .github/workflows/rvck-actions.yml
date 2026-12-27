@@ -30,6 +30,14 @@ on:
         type: string
         description: 'guix docker镜像'
         default: 'hub.oepkgs.net/rvci/guix-kernel-cross-build:release'
+      initramfs_rootfs_build_image:
+        type: string
+        description: 'initramfs-rootfs 构建docker镜像'
+        default: 'hub.oepkgs.net/rvci/rava-initramfs-rootfs-build:openeuler-release'
+      initramfs_rootfs_build_profile:
+        type: string
+        description: 'initramfs-rootfs构建profile'
+        default: openeuler-rva20
     secrets: 
       RSYNC_PASSPHRASE: 
         description: 'rsync上传内核所需密码'
@@ -41,6 +49,10 @@ jobs:
   parse-request:
     runs-on: 'ubuntu-24.04'
     outputs:
+      cmd: ${{ steps.parse-args.outputs.cmd }}
+      issue_id: ${{ steps.parse-args.outputs.issue_id }}
+      comment_id: ${{ steps.parse-args.outputs.comment_id }}
+      ### 以下参数均可在 /check <argname>=<argvalue> 传递
       fetch_ref: ${{ steps.parse-args.outputs.fetch_ref }}
       src_ref: ${{ steps.parse-args.outputs.src_ref }}
       commit_url: ${{ steps.parse-args.outputs.commit_url }}
@@ -52,6 +64,8 @@ jobs:
       testcase_path: ${{ steps.parse-args.outputs.testcase_path || inputs.testcase_path }}
       lava_hardware: ${{ steps.parse-args.outputs.lava_hardware || inputs.lava_hardware }}
       lava_hardware_template_map: ${{ steps.parse-args.outputs.lava_hardware_template_map || inputs.lava_hardware_template_map }}
+      initramfs_rootfs_build_image: ${{ steps.parse-args.outputs.initramfs_rootfs_build_image || inputs.initramfs_rootfs_build_image }}
+      initramfs_rootfs_build_profile: ${{ steps.parse-args.outputs.initramfs_rootfs_build_profile || inputs.initramfs_rootfs_build_profile }}
     env:
       github_json: "${{ toJson(github) }}"
       vars_RVCKCI_DEFAULT_CASE: "${{ vars.RVCKCI_DEFAULT_CASE }}"
@@ -77,33 +91,27 @@ jobs:
     with:
       repo: ${{ github.repository }}
       event_name: ${{ github.event_name }}
-      event_id: ${{ github.event_name == 'issue_comment' && github.event.comment.id || github.event.number || github.event.issue.number }}
+      event_id: ${{ needs.parse-request.outputs.comment_id || needs.parse-request.outputs.issue_id }}
       append_content: |
         
         ---
 
-        **开始测试 log: [${{github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}](${{github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})**
-        
-        <details>
+        **开始测试, log: [${{github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}](${{github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})**
 
-        <summary>参数解析结果</summary>
 
-        |args|value|
-        |:-:|:-:|
-        | repository | ${{ github.repository }} |
-        | head ref | ${{ needs.parse-request.outputs.FETCH_REF }} |
-        |LAVA repo | ${{ needs.parse-request.outputs.testcase_repo }} |
-        |LAVA hardware | ${{ needs.parse-request.outputs.lava_hardware }} |
-        |LAVA Testcase path | ${{ needs.parse-request.outputs.testcase_path }} |
-        |need run job | ${{ needs.parse-request.outputs.job }} |
-
-        </details>
-        
-        ---
-
+  rerun-pr-latest-action:
+    needs: [parse-request]
+    if: ${{ contains(needs.parse-request.outputs.job, 'rerun-pr-latest-action') }}
+    uses: ./.github/workflows/rerun-pr-latest-action.yml
+    secrets: 
+      gh_token: ${{ secrets.github_token }}
+    with:
+      repo: ${{ github.repository }}
+      rerun-failed-jobs: ${{ needs.parse-request.outputs.cmd == '/rerun-failed-jobs' }}
+      pr_id: ${{ needs.parse-request.outputs.issue_id }}
 
   kunit-test:
-    needs: [parse-request]
+    needs: [parse-request] 
     uses: ./.github/workflows/kunit-test.yml
     if: ${{ contains(needs.parse-request.outputs.job, 'kunit-test') }}
     with:
@@ -118,6 +126,8 @@ jobs:
       commit_url: ${{ needs.parse-request.outputs.commit_url }}
       upload_dir: ${{ needs.parse-request.outputs.upload_dir }}
       guix_image: ${{ needs.parse-request.outputs.guix_image }}
+      initramfs_rootfs_build_image: ${{ needs.parse-request.outputs.initramfs_rootfs_build_image }}
+      initramfs_rootfs_build_profile: ${{ needs.parse-request.outputs.initramfs_rootfs_build_profile }}
     secrets:
       rync_passphrase: ${{ secrets.RSYNC_PASSPHRASE }}
 
@@ -201,7 +211,7 @@ jobs:
       src_ref: ${{ needs.parse-request.outputs.src_ref }}
   
   collect-result:
-    if: ${{ !cancelled() }}
+    if: ${{ always() && !cancelled() && needs.parse-request.outputs.cmd == '/check' }}
     needs: [parse-request, pre-check, kunit-test, kernel-build, lava-trigger-qemu, lava-trigger-sg2042, lava-trigger-k1, lava-trigger-lpi4a, check-patch]
     permissions:
       issues: write
@@ -244,19 +254,3 @@ jobs:
 
         </details>
   
-  # results:
-  #   needs: [kunit-test, kernel-build, lava-trigger-qemu, lava-trigger-sg2042, lava-trigger-k1, lava-trigger-lpi4a, check-patch, collect-result]
-  #   if: ${{ !cancelled() }}
-  #   runs-on: ubuntu-24.04
-  #   steps:
-  #     - name: show final result
-  #       run: |
-  #         # 所有需要运行的job都成功则整体成功
-  #         [ "${{ needs.kunit-test.result }}" != failure ] && \
-  #         [ "${{ needs.kernel-build.result }}" != failure ] && \
-  #         [ "${{ needs.check-patch.result }}" != failure ] && \
-  #         [ "${{ needs.collect-result.result }}" != failure ] && \
-  #         [ "${{ needs.lava-trigger-qemu.result }}" != failure ] && \
-  #         [ "${{ needs.lava-trigger-sg2042.result }}" != failure ] && \
-  #         [ "${{ needs.lava-trigger-k1.result }}" != failure ] && \
-  #         [ "${{ needs.lava-trigger-lpi4a.result }}" != failure ]

@@ -1,0 +1,35 @@
+name: rerun pr latest actions
+
+on:
+  workflow_call:
+    inputs:
+      repo:
+        type: string
+        description: '所属仓库'
+        required: true
+      pr_id:
+        type: string
+        description: '需要执行rerun的pr_id'
+        required: true
+      rerun-failed-jobs:
+        type: boolean
+        description: '只执行失败的任务'
+        required: true
+    secrets:
+      gh_token:
+        required: true
+
+jobs:
+  rerun-pr:
+    runs-on: 'ubuntu-24.04'
+    steps:
+      - env:
+          GH_TOKEN: ${{ secrets.gh_token }}
+        run: |
+          SHA=$(gh api "repos/${{ inputs.repo }}/pulls/${{ inputs.pr_id }}" --jq '.head.sha')
+          RUN_ID=$(gh api "repos/${{ inputs.repo }}/actions/runs?head_sha=${SHA}&per_page=1" --jq '.workflow_runs[0].id')
+          if [ "${{ inputs.rerun-failed-jobs }}" = 'true' ]; then
+            gh api -X POST "repos/${{ inputs.repo }}/actions/rerun-failed-jobs/${RUN_ID}/rerun"
+          else
+            gh api -X POST "repos/${{ inputs.repo }}/actions/runs/${RUN_ID}/rerun"
+          fi
