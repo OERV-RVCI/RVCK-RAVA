@@ -30,7 +30,7 @@ def github_output(res: dict):
         for k, v in res.items():
             out.write(f"{k}={v}\n")
 
-def fetch_ref(github_json):
+def fetch(github_json):
     if github_json['event_name'].startswith('pull_request'):
         return f"pull/{github_json['event']['number']}/head"
 
@@ -81,25 +81,27 @@ def issue_id(github_json:dict):
 
     if github_json['event_name'] == 'issues':
         return github_json['event']['issue']['number']
+    return ''
 
 def comment_id(github_json: dict):
     """comment_id"""
     if github_json['event_name'] == 'issue_comment':
         return github_json['event']['comment']['id']
+    return ''
 
 def parse_check_args(github_json: dict, cmd_key_value: dict):
     """执行check"""
     cmd_key_value['cmd'] = '/check'
 
-    if cmd_key_value.get('fetch_ref'):
-        cmd_key_value['commit_url'] = f"{github_json['server_url']}/{github_json['repository']}/commit/{cmd_key_value['fetch_ref']}"
+    if cmd_key_value.get('fetch'):
+        cmd_key_value['commit_url'] = f"{github_json['server_url']}/{github_json['repository']}/commit/{cmd_key_value['fetch']}"
     else:
         cmd_key_value['commit_url'] = commit_url(github_json)
 
-    for func in [fetch_ref, upload_dir]:
-        cmd_key_value[func.__name__] = cmd_key_value.get(func.__name__) or func(github_json)
-    for func in [issue_id, comment_id]:
-        cmd_key_value[func.__name__] = func(github_json)
+    for func in [fetch, upload_dir]:
+        cmd_key_value[func.__name__] = cmd_key_value.get(func.__name__) or str(func(github_json))
+    for func in [issue_id, src_ref, comment_id]:
+        cmd_key_value[func.__name__] = str(func(github_json))
     
     github_output(cmd_key_value)
 

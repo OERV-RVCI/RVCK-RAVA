@@ -52,20 +52,20 @@ jobs:
       cmd: ${{ steps.parse-args.outputs.cmd }}
       issue_id: ${{ steps.parse-args.outputs.issue_id }}
       comment_id: ${{ steps.parse-args.outputs.comment_id }}
-      ### 以下参数均可在 /check <argname>=<argvalue> 传递
-      fetch_ref: ${{ steps.parse-args.outputs.fetch_ref }}
       src_ref: ${{ steps.parse-args.outputs.src_ref }}
       commit_url: ${{ steps.parse-args.outputs.commit_url }}
-      upload_dir: ${{ steps.parse-args.outputs.upload_dir }}
-      job: ${{ steps.parse-args.outputs.job || inputs.job }}
-      guix_image: ${{ steps.parse-args.outputs.guix_image || inputs.guix_image }}
-      testcase_repo: ${{ steps.parse-args.outputs.testcase_repo || inputs.testcase_repo }}
-      ltp_testsuite: ${{ steps.parse-args.outputs.ltp_testsuite || inputs.ltp_testsuite }}
-      testcase_path: ${{ steps.parse-args.outputs.testcase_path || inputs.testcase_path }}
-      lava_hardware: ${{ steps.parse-args.outputs.lava_hardware || inputs.lava_hardware }}
-      lava_hardware_template_map: ${{ steps.parse-args.outputs.lava_hardware_template_map || inputs.lava_hardware_template_map }}
-      initramfs_rootfs_build_image: ${{ steps.parse-args.outputs.initramfs_rootfs_build_image || inputs.initramfs_rootfs_build_image }}
-      initramfs_rootfs_build_profile: ${{ steps.parse-args.outputs.initramfs_rootfs_build_profile || inputs.initramfs_rootfs_build_profile }}
+      ### 以下参数均可在 /check <argname>=<argvalue> 传递
+      fetch: ${{ steps.parse-args.outputs.fetch }} # 执行测试的 <sha|ref>
+      upload_dir: ${{ steps.parse-args.outputs.upload_dir }} # 内核上传文件夹
+      job: ${{ steps.parse-args.outputs.job || inputs.job }} # 需要执行的job, 逗号分割
+      guix_image: ${{ steps.parse-args.outputs.guix_image || inputs.guix_image }} # guix docker镜像
+      testcase_repo: ${{ steps.parse-args.outputs.testcase_repo || inputs.testcase_repo }} # lava 仓库
+      ltp_testsuite: ${{ steps.parse-args.outputs.ltp_testsuite || inputs.ltp_testsuite }} # ltp 测试 testsuite=?
+      testcase_path: ${{ steps.parse-args.outputs.testcase_path || inputs.testcase_path }} # lava testcase路径
+      lava_hardware: ${{ steps.parse-args.outputs.lava_hardware || inputs.lava_hardware }} # 需要执行测试的硬件
+      lava_hardware_template_map: ${{ steps.parse-args.outputs.lava_hardware_template_map || inputs.lava_hardware_template_map }} # 硬件和template映射, {'<lava_hardware>': {'<lava_testcase_path>': '<lava_template>'}}
+      initramfs_rootfs_build_image: ${{ steps.parse-args.outputs.initramfs_rootfs_build_image || inputs.initramfs_rootfs_build_image }} # initramfs-rootfs 构建docker镜像
+      initramfs_rootfs_build_profile: ${{ steps.parse-args.outputs.initramfs_rootfs_build_profile || inputs.initramfs_rootfs_build_profile }} # initramfs-rootfs profile
     env:
       github_json: "${{ toJson(github) }}"
       vars_RVCKCI_DEFAULT_CASE: "${{ vars.RVCKCI_DEFAULT_CASE }}"
@@ -116,7 +116,7 @@ jobs:
     if: ${{ contains(needs.parse-request.outputs.job, 'kunit-test') }}
     with:
       kernel_src_repo: ${{ github.event.repository.clone_url }}
-      fetch_ref: ${{ needs.parse-request.outputs.fetch_ref }}
+      fetch_ref: ${{ needs.parse-request.outputs.fetch }}
   
   kernel-build:
     needs: [parse-request]
@@ -207,7 +207,7 @@ jobs:
     secrets: inherit
     with:
       kernel_src_repo: ${{ github.event.repository.clone_url }}
-      fetch_ref: ${{ needs.parse-request.outputs.fetch_ref }}
+      fetch_ref: ${{ needs.parse-request.outputs.fetch }}
       src_ref: ${{ needs.parse-request.outputs.src_ref }}
   
   collect-result:

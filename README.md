@@ -190,29 +190,69 @@ flowchart TB
 
 ### 内核仓库（rvck / rvck-olk）
 
-**PR 触发** —— PR body 留空或写 `/check` 都走默认测试集：
+- **PR 触发**: PR 走默认测试集
+- **Comment 触发**: `/check` 开头
+  - **PR 下 Comment**: `/rerun` 或 `/rerun-failed-jobs`
+- **Issue 触发**: title 或 body 必须 `/check` 开头
+- **push tag 触发**: 用tag的提交更新latest文件夹内容，等价于 `/check job=kernel-build update_dir={github.repository}/latest`
 
-```text
-/check
+```yaml
+## 模板
+name: rvck ci
+
+on:
+  pull_request_target:
+    types: [opened,reopened,synchronize]
+  issues:
+    types: [opened,reopened]
+  issue_comment:
+    types: [created]
+  push:
+    tags:
+      - v*
+
+jobs:
+  rvck-ci:
+    permissions:
+      issues: write
+      pull-requests: write
+      actions: write
+    uses: OERV-RVCI/RVCK-RAVA/.github/workflows/rvck-actions.yml@main
+    secrets:
+      LAVA_TOKEN: ${{ secrets.LAVA_TOKEN }}
+      RSYNC_PASSPHRASE: ${{ secrets.RSYNC_PASSPHRASE }}
 ```
 
-带参数覆盖（指定硬件、用例、子任务）：
+#### `/check` 指令及支持参数:
 
-```text
-/check job=kunit-test,kernel-build lava_hardware=qemu,sg2042 testcase_path=lava-testcases/common-test/ltp/ltp.yaml
+```bash
+/check key1=value1 key2=value2 ...
 ```
 
-**Comment 触发** —— 必须带 `fetch=<sha|ref>` 指明要测试的代码：
+支持的参数, 参考 `.github/workflows/rvck-actions.yml::jobs.parse-request.outputs`
 
-```text
-/check fetch=abc1234
-/check fetch=v6.6 lava_hardware=qemu ltp_testsuite=math
+```
+### 以下参数均可在 /check <argname>=<argvalue> 传递
+fetch: # 执行测试的 <sha|ref>
+upload_dir: # 内核上传文件夹
+job: # 需要执行的job, 逗号分割
+guix_image: # guix docker镜像
+testcase_repo: # lava 仓库
+ltp_testsuite: # ltp 测试 testsuite=?
+testcase_path: # lava testcase路径
+lava_hardware: # 需要执行测试的硬件
+lava_hardware_template_map: # 硬件和template映射, {'<lava_hardware>': {'<lava_testcase_path>': '<lava_template>'}}
+initramfs_rootfs_build_image: # initramfs-rootfs 构建docker镜像
+initramfs_rootfs_build_profile: # initramfs-rootfs profile
 ```
 
-**Issue 触发** —— 与 comment 类似，body 必须 `/check` 开头：
+#### `/rerun`, `/rerun-failed-jobs`指令：
 
-```text
-/check fetch=main
+`github.token` 需要增加 `actions: write` 权限。
+
+```bash
+/rerun # 重跑 PR 最新一条actions所有job
+/rerun-failed-jobs # 重跑 PR 最新一条actions中失败的job
 ```
 
 ### LAVA 仓库（lavaci）
