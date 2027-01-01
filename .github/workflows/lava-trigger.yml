@@ -344,7 +344,7 @@ jobs:
         run: |
           set -x
           while true; do
-            lava_state=$(lavacli --uri https://${lava_admin_token}@${lava_server}/RPC2/ jobs show ${lava_jobid} | grep 'state ' | awk '{print $NF}')
+            lava_state=$(lavacli --uri https://${lava_admin_token}@${lava_server}/RPC2/ jobs show ${lava_jobid} | grep 'state ' | awk '{print $NF}' || echo "")
             if [[ "$lava_state" == "Finished" ]] || [[ "$lava_state" == "Canceled" ]] || [[ "$lava_state" == "Incomplete" ]]; then
               echo "is_lava_finish=true" >> $GITHUB_OUTPUT
               echo "$lava_state" > is_lava_finish.txt
@@ -433,7 +433,7 @@ jobs:
           rootfs_download_url="${rootfs_download_url/http:\/\/10.30.190.110\/openEuler-RISC-V\/RVCK\//$public_mirror}"
           lava_health=""
           for _ in {0..5}; do
-            lava_health="$(lavacli --uri https://${lava_admin_token}@${lava_server}/RPC2/ jobs show ${lava_jobid} | grep 'Health ' | awk '{print $NF}')"
+            lava_health="$(lavacli --uri https://${lava_admin_token}@${lava_server}/RPC2/ jobs show ${lava_jobid} | grep 'Health ' | awk '{print $NF}'|| true)"
             if [[ "$lava_health" = "Unable to call"* ]]; then
               lava_health=""
             fi
